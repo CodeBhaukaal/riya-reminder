@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.onnx binary
+*.aar binary
+*.jar binary
+*.wav binary
+*.ttf binary
+*.png binary
+app/src/main/assets/tts/** -text

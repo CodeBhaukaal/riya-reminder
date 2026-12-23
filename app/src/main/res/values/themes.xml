@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.Riya" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+    </style>
+    <color name="bg">#FFF4F7FB</color>
+    <color name="ic_bg">#FF2B3A8C</color>
+</resources>
