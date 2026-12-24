@@ -34,8 +34,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riya.reminder.*
+import com.riya.reminder.R
 
-private val EXAMPLES = listOf("रोज़ सुबह 8 बजे दवा खाना", "10 मिनट बाद गैस बंद करना", "हर 2 घंटे में पानी पीना", "सोमवार बुधवार शाम 6 बजे जिम", "मेरे दिन का routine बना दो")
+private val EXAMPLES_HI = listOf("रोज़ सुबह 8 बजे दवा खाना", "10 मिनट बाद गैस बंद करना", "हर 2 घंटे में पानी पीना", "सोमवार बुधवार शाम 6 बजे जिम", "मेरे दिन का routine बना दो")
+private val EXAMPLES_EN = listOf("Take medicine every day at 8 am", "Turn off the gas in 10 minutes", "Drink water every 2 hours", "Gym on Monday and Wednesday at 6 pm", "Make a daily routine")
 
 @Composable
 fun TalkScreen(chat: Chat, prefs: Prefs, onEdit: (Reminder) -> Unit) {
@@ -45,7 +47,7 @@ fun TalkScreen(chat: Chat, prefs: Prefs, onEdit: (Reminder) -> Unit) {
     var text by remember { mutableStateOf("") }
     val ear = remember { Ear(context, onText = chat::send, onProblem = chat::problem) }
     DisposableEffect(Unit) { onDispose { ear.stop() } }
-    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) ear.start() else chat.problem("माइक की अनुमति नहीं मिली। नीचे लिखकर भी बता सकते हैं।") }
+    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) ear.start() else chat.problem(tr(R.string.mic_denied)) }
     val list = rememberLazyListState()
     LaunchedEffect(chat.messages.size) { if (chat.messages.isNotEmpty()) list.animateScrollToItem(chat.messages.lastIndex) }
     fun submit() { chat.send(text); text = ""; keyboard?.hide(); focus.clearFocus() }
@@ -56,8 +58,8 @@ fun TalkScreen(chat: Chat, prefs: Prefs, onEdit: (Reminder) -> Unit) {
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (chat.messages.isEmpty()) item {
-                Text("बोलिए, क्या याद दिलाना है?", style = MaterialTheme.typography.headlineSmall)
-                Text("समय और काम एक साथ कह दीजिए, रिमाइंडर अपने आप लग जाएगा।", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr(R.string.talk_title), style = MaterialTheme.typography.headlineSmall)
+                Text(tr(R.string.talk_sub), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             items(chat.messages) { m ->
                 when (m) {
@@ -67,15 +69,15 @@ fun TalkScreen(chat: Chat, prefs: Prefs, onEdit: (Reminder) -> Unit) {
             }
             if (chat.busy) item { LinearProgressIndicator(Modifier.width(120.dp)) }
         }
-        if (ear.listening) Text(ear.partial.ifEmpty { "सुन रही हूँ..." }.let { if (who.female) it else it.replace("रही", "रहा") }, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        if (ear.listening) Text(ear.partial.ifEmpty { tr(if (who.female) R.string.listening_f else R.string.listening_m) }, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         else Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AssistChip({ chat.propose(GeminiApp.pasted(context)) }, { Text("Gemini का जवाब चिपकाओ") }, leadingIcon = { Icon(Icons.Rounded.ContentPaste, null, Modifier.size(18.dp)) })
-            for (e in EXAMPLES) SuggestionChip({ chat.send(e) }, { Text(e) })
+            AssistChip({ chat.propose(GeminiApp.pasted(context)) }, { Text(tr(R.string.paste_gemini)) }, leadingIcon = { Icon(Icons.Rounded.ContentPaste, null, Modifier.size(18.dp)) })
+            for (e in if (Lang.hindi) EXAMPLES_HI else EXAMPLES_EN) SuggestionChip({ chat.send(e) }, { Text(e) })
         }
         Row(Modifier.padding(12.dp, 6.dp, 12.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(text, { text = it }, Modifier.weight(1f), placeholder = { Text("या यहाँ लिखिए") }, shape = RoundedCornerShape(28.dp), maxLines = 3,
+            OutlinedTextField(text, { text = it }, Modifier.weight(1f), placeholder = { Text(tr(R.string.or_type)) }, shape = RoundedCornerShape(28.dp), maxLines = 3,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { submit() }),
-                trailingIcon = { if (text.isNotBlank()) IconButton(::submit) { Icon(Icons.AutoMirrored.Rounded.Send, "भेजो") } })
+                trailingIcon = { if (text.isNotBlank()) IconButton(::submit) { Icon(Icons.AutoMirrored.Rounded.Send, tr(R.string.send)) } })
             Spacer(Modifier.width(10.dp))
             FilledIconButton({
                 App.voice.stop()
@@ -83,7 +85,7 @@ fun TalkScreen(chat: Chat, prefs: Prefs, onEdit: (Reminder) -> Unit) {
                 else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) ear.start()
                 else askMic.launch(Manifest.permission.RECORD_AUDIO)
             }, Modifier.size(64.dp).scale(1f + ear.level * .18f), colors = IconButtonDefaults.filledIconButtonColors(if (ear.listening) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary)) {
-                Icon(if (ear.listening) Icons.Rounded.Stop else Icons.Rounded.Mic, if (ear.listening) "रुको" else "बोलो", Modifier.size(32.dp))
+                Icon(if (ear.listening) Icons.Rounded.Stop else Icons.Rounded.Mic, if (ear.listening) tr(R.string.stop) else tr(R.string.speak), Modifier.size(32.dp))
             }
         }
     }
@@ -99,13 +101,13 @@ private fun BotMessage(m: Msg.Bot, chat: Chat, onEdit: (Reminder) -> Unit) = Col
     Bubble(m.text, false)
     val made = m.created.mapNotNull { id -> all.firstOrNull { it.id == id } }
     for (r in made) ReminderCard(r, onEdit)
-    if (made.isNotEmpty()) TextButton({ made.forEach { App.engine.delete(it.id) } }) { Icon(Icons.AutoMirrored.Rounded.Undo, null); Spacer(Modifier.width(6.dp)); Text("गलत है, हटा दो") }
-    else if (m.created.isNotEmpty()) Text("हटा दिया", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (made.isNotEmpty()) TextButton({ made.forEach { App.engine.delete(it.id) } }) { Icon(Icons.AutoMirrored.Rounded.Undo, null); Spacer(Modifier.width(6.dp)); Text(tr(R.string.undo)) }
+    else if (m.created.isNotEmpty()) Text(tr(R.string.removed), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (m.proposal.isNotEmpty()) {
         for (r in m.proposal) Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.medium).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             CategoryBadge(r.category); Column(Modifier.padding(start = 12.dp)) { Text(r.title, style = MaterialTheme.typography.titleMedium); Text("${r.times.joinToString(", ") { timeText(it) }}, ${r.repeatText()}", style = MaterialTheme.typography.bodySmall) }
         }
-        Button({ chat.accept(m) }, Modifier.height(50.dp)) { Text("सब लगा दो") }
+        Button({ chat.accept(m) }, Modifier.height(50.dp)) { Text(tr(R.string.set_all)) }
     }
-    m.offerGemini?.let { q -> Button({ chat.gemini(q) }, Modifier.height(50.dp)) { Icon(Icons.Rounded.AutoAwesome, null); Spacer(Modifier.width(8.dp)); Text("Gemini से बनवाओ") } }
+    m.offerGemini?.let { q -> Button({ chat.gemini(q) }, Modifier.height(50.dp)) { Icon(Icons.Rounded.AutoAwesome, null); Spacer(Modifier.width(8.dp)); Text(tr(R.string.make_gemini)) } }
 }

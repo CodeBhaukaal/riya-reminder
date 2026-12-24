@@ -33,13 +33,13 @@ object Notes {
 
     fun createChannels(c: Context) {
         val nm = c.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(RING, "रिमाइंडर बजना", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "समय होने पर बजने वाला रिमाइंडर"
+        nm.createNotificationChannel(NotificationChannel(RING, tr(R.string.ch_ring), NotificationManager.IMPORTANCE_HIGH).apply {
+            description = tr(R.string.ch_ring_sub)
             setSound(null, null); enableVibration(false)      // RingService plays the sound itself
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         })
-        nm.createNotificationChannel(NotificationChannel(WAITING, "जवाब बाकी है", NotificationManager.IMPORTANCE_LOW).apply {
-            description = "बजने के बाद जिनका जवाब नहीं मिला"
+        nm.createNotificationChannel(NotificationChannel(WAITING, tr(R.string.ch_wait), NotificationManager.IMPORTANCE_LOW).apply {
+            description = tr(R.string.ch_wait_sub)
         })
     }
 
@@ -62,13 +62,13 @@ object Notes {
         val b = NotificationCompat.Builder(c, channel)
             .setSmallIcon(R.drawable.ic_bell).setColor(0xFF2B3A8C.toInt())
             .setCategory(NotificationCompat.CATEGORY_ALARM).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setOngoing(true).setContentTitle(r?.title ?: "रिमाइंडर")
+            .setOngoing(true).setContentTitle(r?.title ?: tr(R.string.reminder))
         if (id != null && r != null) {
             val nag = App.prefs.now.nagMinutes
-            b.setContentText(if (channel == RING) "समय हो गया है। हो जाए तो बता दीजिए।" else "आपके जवाब का इंतज़ार है, फिर याद दिलाऊँगी")
+            b.setContentText(if (channel == RING) tr(R.string.note_due) else tr(R.string.note_wait))
             b.setContentIntent(open(c, id))
-            b.addAction(0, "हो गया", action(c, id, Engine.DONE))
-            b.addAction(0, "$nag मिनट बाद", action(c, id, Engine.SNOOZE))
+            b.addAction(0, tr(R.string.done), action(c, id, Engine.DONE))
+            b.addAction(0, tr(R.string.in_n_min, nag), action(c, id, Engine.SNOOZE))
         }
         return b
     }

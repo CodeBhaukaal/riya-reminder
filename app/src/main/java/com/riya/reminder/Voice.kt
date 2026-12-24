@@ -71,12 +71,13 @@ class Voice(private val context: Context, private val prefs: PrefStore) {
 
     /** Speaks and returns when finished. */
     suspend fun say(text: String, who: Persona, alarm: Boolean) {
-        val spoken = Translit.toDevanagari(text)
+        val hindi = Speech.isHindi(text)
+        val spoken = if (hindi) Translit.toDevanagari(text) else text
         val mine = ++turn
         _line.value = text
         try {
-            val file = if (prefs.now.aiVoice) render(spoken, who) else null
-            if (file != null) playFile(file, who, alarm) else saySystem(spoken, who, alarm)
+            val file = if (prefs.now.aiVoice) render(spoken, who, hindi) else null
+            if (file != null) playFile(file, who, alarm) else saySystem(spoken, who, alarm, hindi)
         } finally {
             if (turn == mine) { _mouth.value = 0f; _line.value = null }   // a newer line may already be speaking
         }
@@ -86,8 +87,10 @@ class Voice(private val context: Context, private val prefs: PrefStore) {
     fun prepare(r: Reminder) {
         if (!prefs.now.aiVoice) return
         App.scope.launch {
-            for (nag in listOf(false, true)) render(Translit.toDevanagari(Lines.reminder(r, nag, prefs.now.userName)), characterOf(r.character))
-            render(Lines.thanks(r.character), characterOf(r.character))
+            for (line in listOf(Lines.reminder(r, false, prefs.now.userName), Lines.reminder(r, true, prefs.now.userName), Lines.thanks(r))) {
+                val hindi = Speech.isHindi(line)
+                render(if (hindi) Translit.toDevanagari(line) else line, characterOf(r.character), hindi)
+            }
         }
     }
 
@@ -102,15 +105,17 @@ class Voice(private val context: Context, private val prefs: PrefStore) {
         if (renderLock.tryLock()) try { loaded?.second?.release(); loaded = null } finally { renderLock.unlock() }
     }
 
-    private suspend fun render(text: String, who: Persona): File? = withContext(Dispatchers.Default) {
-        val key = "%s_%.2f_%08x_%d.wav".format(Locale.ENGLISH, who.voice, who.pace, text.hashCode(), text.length)
+    private suspend fun render(text: String, who: Persona, hindi: Boolean): File? = withContext(Dispatchers.Default) {
+        val voice = if (hindi) who.voice else ENGLISH
+        val speaker = if (hindi) 0 else who.englishSpeaker
+        val key = "%s%d_%.2f_%08x_%d.wav".format(Locale.ENGLISH, voice, speaker, who.pace, text.hashCode(), text.length)
         val file = File(cache, key)
         if (file.length() > 44) { file.setLastModified(System.currentTimeMillis()); return@withContext file }
         renderLock.withLock {
             if (file.length() > 44) return@withLock file
             try {
                 strikes.appendText("x")
-                val audio = engine(who.voice).generate(text = text, sid = 0, speed = who.pace)
+                val audio = engine(voice).generate(text = text, sid = speaker, speed = who.pace)
                 if (audio.samples.isEmpty()) return@withLock null
                 val tmp = File(cache, "$key.tmp")
                 writeWav(tmp, audio.samples, audio.sampleRate)
@@ -134,7 +139,9 @@ class Voice(private val context: Context, private val prefs: PrefStore) {
             model = OfflineTtsModelConfig(
                 vits = OfflineTtsVitsModelConfig(
                     model = "tts/$voice/model.onnx", tokens = "tts/$voice/tokens.txt", dataDir = espeak.absolutePath,
-                    noiseScale = .667f, noiseScaleW = .8f,
+                    // The values each model was published with
+                    noiseScale = if (voice == ENGLISH) .333f else .667f, noiseScaleW = if (voice == ENGLISH) .333f else .8f,
+                    lengthScale = if (voice == ENGLISH) 1.4f else 1f,
                 ),
                 numThreads = 2,
             ),
@@ -205,14 +212,14 @@ class Voice(private val context: Context, private val prefs: PrefStore) {
         .setUsage(if (alarm) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_MEDIA)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
 
-    private suspend fun saySystem(text: String, who: Persona, alarm: Boolean) {
+    private suspend fun saySystem(text: String, who: Persona, alarm: Boolean, hindi: Boolean) {
         val ready = systemReady ?: CompletableDeferred<Boolean>().also { d ->
             systemReady = d
             system = TextToSpeech(context) { d.complete(it == TextToSpeech.SUCCESS) }
         }
         if (withTimeoutOrNull(5_000) { ready.await() } != true) { systemReady = null; return }
         val tts = system ?: return
-        tts.language = Locale.forLanguageTag("hi-IN")
+        tts.language = Locale.forLanguageTag(if (hindi) "hi-IN" else "en-IN")
         tts.setPitch(who.pitch); tts.setSpeechRate(who.pace); tts.setAudioAttributes(attrs(alarm))
         val done = CompletableDeferred<Unit>()
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
@@ -231,5 +238,9 @@ class Voice(private val context: Context, private val prefs: PrefStore) {
         } finally { runCatching { tts.stop() } }
     }
 
-    private companion object { const val STEP_MS = 40 }
+    private companion object {
+        const val STEP_MS = 40
+        /** One model with 109 speakers; Persona.englishSpeaker picks one. */
+        const val ENGLISH = "english"
+    }
 }

@@ -4,15 +4,28 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 
-enum class Repeat(val label: String) {
-    ONCE("एक बार"), DAILY("रोज़"), WEEKLY("चुने हुए दिन"), EVERY_N("हर कुछ दिन में"), MONTHLY("हर महीने")
+enum class Repeat(private val res: Int) {
+    ONCE(R.string.rep_once), DAILY(R.string.rep_daily), WEEKLY(R.string.rep_weekly), EVERY_N(R.string.rep_every_n), MONTHLY(R.string.rep_monthly);
+
+    val label get() = tr(res)
 }
 
-enum class Category(val label: String) {
-    MEDICINE("दवा"), WATER("पानी"), FOOD("खाना"), EXERCISE("कसरत"), WORK("काम"), CALL("कॉल"),
-    STUDY("पढ़ाई"), BILL("बिल"), SLEEP("नींद"), OTHER("अन्य")
+enum class Category(private val res: Int) {
+    MEDICINE(R.string.cat_medicine),
+    WATER(R.string.cat_water),
+    FOOD(R.string.cat_food),
+    EXERCISE(R.string.cat_exercise),
+    WORK(R.string.cat_work),
+    CALL(R.string.cat_call),
+    STUDY(R.string.cat_study),
+    BILL(R.string.cat_bill),
+    SLEEP(R.string.cat_sleep),
+    OTHER(R.string.cat_other);
+
+    val label get() = tr(res)
 }
 
 data class Reminder(
@@ -63,33 +76,38 @@ data class Reminder(
     fun repeatText(): String {
         val base = when (repeat) {
             Repeat.ONCE -> dateText(startDate)
-            Repeat.DAILY -> "रोज़"
-            Repeat.WEEKLY -> if (weekDays.size == 7) "रोज़" else weekDays.sorted().joinToString(", ") { DAY_SHORT[it - 1] }
-            Repeat.EVERY_N -> "हर $everyN दिन में"
-            Repeat.MONTHLY -> "हर महीने ${startDate.dayOfMonth} तारीख"
+            Repeat.DAILY -> tr(R.string.rep_daily)
+            Repeat.WEEKLY -> if (weekDays.size == 7) tr(R.string.rep_daily) else weekDays.sorted().joinToString(", ") { dayShort(it) }
+            Repeat.EVERY_N -> tr(R.string.every_n_days, everyN)
+            Repeat.MONTHLY -> tr(R.string.monthly_on, startDate.dayOfMonth)
         }
-        return if (endDate != null && repeat != Repeat.ONCE) "$base, ${dateText(endDate)} तक" else base
+        return if (endDate != null && repeat != Repeat.ONCE) tr(R.string.until, base, dateText(endDate)) else base
     }
 }
 
-val DAY_SHORT = listOf("सोम", "मंगल", "बुध", "गुरु", "शुक्र", "शनि", "रवि")
-val DAY_LONG = listOf("सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार", "रविवार")
-val MONTHS = listOf("जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर")
+private val HINDI_DAYS = listOf("सोम", "मंगल", "बुध", "गुरु", "शुक्र", "शनि", "रवि")
+val HINDI_MONTHS = listOf("जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर")
+
+private fun month(d: LocalDate) = if (Lang.hindi) HINDI_MONTHS[d.monthValue - 1] else d.month.getDisplayName(TextStyle.SHORT, Lang.locale)
+
+/** [day] is an ISO number, Monday = 1. */
+fun dayShort(day: Int): String = if (Lang.hindi) HINDI_DAYS[day - 1] else DayOfWeek.of(day).getDisplayName(TextStyle.SHORT, Lang.locale)
 
 fun dateText(d: LocalDate, today: LocalDate = LocalDate.now()): String = when (d) {
-    today -> "आज"
-    today.plusDays(1) -> "कल"
-    else -> "${d.dayOfMonth} ${MONTHS[d.monthValue - 1]}" + if (d.year != today.year) " ${d.year}" else ""
+    today -> tr(R.string.today)
+    today.plusDays(1) -> tr(R.string.tomorrow)
+    else -> "${d.dayOfMonth} ${month(d)}" + if (d.year != today.year) " ${d.year}" else ""
 }
 
-fun longDate(d: LocalDate) = "${DAY_LONG[d.dayOfWeek.value - 1]}, ${d.dayOfMonth} ${MONTHS[d.monthValue - 1]}"
+fun longDate(d: LocalDate) = "${if (Lang.hindi) HINDI_DAYS[d.dayOfWeek.value - 1] + "वार" else d.dayOfWeek.getDisplayName(TextStyle.FULL, Lang.locale)}, ${d.dayOfMonth} ${month(d)}"
 
-/** 510 -> "सुबह 8:30" */
+/** 510 -> "8:30 AM", or "सुबह 8:30" in Hindi. */
 fun timeText(minutes: Int): String {
     val h = minutes / 60
-    val part = when (h) { in 4..11 -> "सुबह"; in 12..15 -> "दोपहर"; in 16..19 -> "शाम"; else -> "रात" }
     val h12 = if (h % 12 == 0) 12 else h % 12
-    return "$part $h12:%02d".format(java.util.Locale.ENGLISH, minutes % 60)
+    val clock = "$h12:%02d".format(java.util.Locale.ENGLISH, minutes % 60)
+    if (!Lang.hindi) return "$clock ${if (h < 12) "AM" else "PM"}"
+    return when (h) { in 4..11 -> "सुबह"; in 12..15 -> "दोपहर"; in 16..19 -> "शाम"; else -> "रात" } + " $clock"
 }
 
 val WEEKEND = setOf(DayOfWeek.SATURDAY.value, DayOfWeek.SUNDAY.value)

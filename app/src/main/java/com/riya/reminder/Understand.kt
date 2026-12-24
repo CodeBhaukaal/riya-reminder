@@ -74,16 +74,16 @@ object Understand {
     }
 
     private val MON: Map<String, Int> = buildMap {
-        MONTHS.forEachIndexed { i, s -> put(normalizeHindi(s), i + 1) }
+        HINDI_MONTHS.forEachIndexed { i, s -> put(normalizeHindi(s), i + 1) }
         listOf("january jan", "february feb", "march", "april apr", "may", "june", "july", "august aug", "september sept", "october oct", "november nov", "december dec")
             .forEachIndexed { i, s -> words(s).forEach { put(it, i + 1) } }
     }
 
     // ---- entry points ----
 
-    fun parse(text: String, now: LocalDateTime = LocalDateTime.now(), character: String = "riya"): Understood {
+    fun parse(text: String, now: LocalDateTime = LocalDateTime.now(), character: String = "riya", hindi: Boolean = true): Understood {
         if (text.lines().count { '|' in it } > 0) PlanFormat.parse(text, now, character).let { if (it.isNotEmpty()) return Understood(it) }
-        preset(text, now, character)?.let { return Understood(it) }
+        preset(text, now, character, hindi)?.let { return Understood(it) }
 
         val pieces = text.split(Regex("[\\n।;]+|\\.\\s+|\\bफिर\\b")).map { it.trim() }.filter { it.isNotEmpty() }.flatMap { split(it, now) }
         val drafts = pieces.map { one(it, now) }
@@ -319,7 +319,13 @@ object Understand {
 
     private val PLAN_WORDS = words("प्लान plan रूटीन routine दिनचर्या dincharya टाइमटेबल timetable").toSet()
 
-    private fun preset(text: String, now: LocalDateTime, character: String): List<Reminder>? {
+    private val PRESET_EN = mapOf(
+        "पानी पीना" to "Drink water", "वॉक पर जाना" to "Go for a walk", "कसरत करना" to "Exercise", "सोना" to "Sleep", "सुबह की पढ़ाई" to "Morning study",
+        "शाम की पढ़ाई" to "Evening study", "रिवीजन करना" to "Revision", "सुबह की दवा" to "Morning medicine", "रात की दवा" to "Night medicine",
+        "उठकर पानी पीना" to "Drink water after waking", "योग करना" to "Yoga", "नाश्ता करना" to "Breakfast", "लंच करना" to "Lunch", "डिनर करना" to "Dinner",
+    )
+
+    private fun preset(text: String, now: LocalDateTime, character: String, hindi: Boolean): List<Reminder>? {
         val w = normalizeHindi(text).split(Regex("[^\\p{L}\\p{M}\\p{N}]+"))
         if (w.none { it in PLAN_WORDS } || w.any { it.any(Char::isDigit) }) return null
         val items: List<Pair<String, List<Int>>> = when (guessCategory(text)) {
@@ -331,21 +337,21 @@ object Understand {
                 listOf("उठकर पानी पीना" to listOf(390), "योग करना" to listOf(420), "नाश्ता करना" to listOf(510), "लंच करना" to listOf(780), "वॉक पर जाना" to listOf(1080), "डिनर करना" to listOf(1200), "सोना" to listOf(1350)) else return null
             else -> return null
         }
-        return items.map { (t, m) -> Reminder(title = t, category = guessCategory(t), times = m, repeat = Repeat.DAILY, startDate = now.toLocalDate(), character = character) }
+        return items.map { (h, m) -> (if (hindi) h else PRESET_EN.getValue(h)) to m }.map { (t, m) -> Reminder(title = t, category = guessCategory(t), times = m, repeat = Repeat.DAILY, startDate = now.toLocalDate(), character = character) }
     }
 }
 
 /** The line format Gemini is asked to answer in: `08:00,20:00 | DAILY | 5 | दवा खाना`. */
 object PlanFormat {
-    fun prompt(request: String, today: LocalDate = LocalDate.now()) = """
+    fun prompt(request: String, today: LocalDate = LocalDate.now(), hindi: Boolean = true) = """
         You turn a request into phone reminders. Today is $today (${today.dayOfWeek}).
         Answer ONLY with lines in this format, one reminder per line, no other text:
         TIMES | REPEAT | DAYS | TITLE
         TIMES: 24-hour HH:MM, comma separated.
         REPEAT: ONCE yyyy-mm-dd, DAILY, WEEKLY MON,WED, EVERY 3 (every 3 days), or MONTHLY 15.
         DAYS: how many days it runs, or - for always.
-        TITLE: short, in Hindi (Devanagari).
-        Example: 08:00,20:00 | DAILY | 5 | दवा खाना
+        TITLE: short, in ${if (hindi) "Hindi (Devanagari)" else "English"}.
+        Example: 08:00,20:00 | DAILY | 5 | ${if (hindi) "दवा खाना" else "Take medicine"}
         Request: $request
     """.trimIndent()
 

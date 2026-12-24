@@ -111,6 +111,8 @@ data class Prefs(
     val aiVoice: Boolean = true,
     val nano: Boolean = false,
     val onboarded: Boolean = false,
+    /** "system", "en" or "hi" */
+    val language: String = "system",
 )
 
 class PrefStore(context: Context) {
@@ -119,7 +121,7 @@ class PrefStore(context: Context) {
         Prefs(
             sp.getString("name", "")!!, sp.getString("character", "riya")!!, sp.getInt("nag", 5), sp.getBoolean("continuous", false),
             sp.getString("tune", "sitar")!!, sp.getBoolean("vibrate", true), sp.getBoolean("loud", true),
-            sp.getBoolean("aiVoice", true), sp.getBoolean("nano", false), sp.getBoolean("onboarded", false),
+            sp.getBoolean("aiVoice", true), sp.getBoolean("nano", false), sp.getBoolean("onboarded", false), sp.getString("language", "system")!!,
         )
     )
     val state: StateFlow<Prefs> = _state
@@ -130,6 +132,6 @@ class PrefStore(context: Context) {
         sp.edit().putString("name", p.userName).putString("character", p.character).putInt("nag", p.nagMinutes)
             .putBoolean("continuous", p.continuous).putString("tune", p.tune).putBoolean("vibrate", p.vibrate)
             .putBoolean("loud", p.forceLoud).putBoolean("aiVoice", p.aiVoice).putBoolean("nano", p.nano)
-            .putBoolean("onboarded", p.onboarded).apply()
+            .putBoolean("onboarded", p.onboarded).putString("language", p.language).apply()
     }
 }

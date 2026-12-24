@@ -2,6 +2,7 @@ package com.riya.reminder.ui
 
 import android.media.MediaPlayer
 import android.provider.Settings
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -20,11 +21,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riya.reminder.*
+import com.riya.reminder.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 
-private val TUNES = listOf("sitar" to "सितार", "musicbox" to "म्यूज़िक बॉक्स", "bells" to "घंटियाँ")
+private val TUNES = listOf("sitar" to R.string.tune_sitar, "musicbox" to R.string.tune_musicbox, "bells" to R.string.tune_bells)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -38,46 +40,47 @@ fun SettingsScreen(p: Prefs) {
     var testing by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp, 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("सेटिंग", Modifier.padding(start = 4.dp), style = MaterialTheme.typography.headlineMedium)
+        Text(tr(R.string.settings), Modifier.padding(start = 4.dp), style = MaterialTheme.typography.headlineMedium)
         SetupCard()
-        Section("आपका साथी") {
-            CharacterPicker(p.character) { id -> App.prefs.update { it.copy(character = id) }; characterOf(id).let { App.voice.play(Lines.hello(it), it) } }
-            OutlinedTextField(p.userName, { n -> App.prefs.update { it.copy(userName = n.take(24)) } }, Modifier.fillMaxWidth().padding(top = 12.dp), label = { Text("आपका नाम (किरदार इसी से बुलाएगा)") }, singleLine = true, shape = MaterialTheme.shapes.medium)
+        Section(tr(R.string.language)) { LanguagePicker(p.language) }
+        Section(tr(R.string.your_buddy)) {
+            CharacterPicker(p.character) { id -> App.prefs.update { it.copy(character = id) }; characterOf(id).let { App.voice.play(Lines.hello(it, Lang.hindi), it) } }
+            OutlinedTextField(p.userName, { n -> App.prefs.update { it.copy(userName = n.take(24)) } }, Modifier.fillMaxWidth().padding(top = 12.dp), label = { Text(tr(R.string.your_name)) }, singleLine = true, shape = MaterialTheme.shapes.medium)
         }
-        Section("जवाब न मिले तो") {
-            Text("कितनी देर में फिर बजे?", style = MaterialTheme.typography.bodyLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { for (m in listOf(2, 5, 10, 15)) FilterChip(p.nagMinutes == m, { App.prefs.update { it.copy(nagMinutes = m) } }, { Text("$m मिनट") }) }
-            Toggle("लगातार बजता रहे", "बीच में रुके बिना, 'हो गया' दबाने तक", p.continuous) { v -> App.prefs.update { it.copy(continuous = v) } }
+        Section(tr(R.string.no_answer)) {
+            Text(tr(R.string.ring_again), style = MaterialTheme.typography.bodyLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { for (m in listOf(2, 5, 10, 15)) FilterChip(p.nagMinutes == m, { App.prefs.update { it.copy(nagMinutes = m) } }, { Text(tr(R.string.n_min, m)) }) }
+            Toggle(tr(R.string.nonstop), tr(R.string.nonstop_sub), p.continuous) { v -> App.prefs.update { it.copy(continuous = v) } }
         }
-        Section("धुन और आवाज़") {
+        Section(tr(R.string.sound)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for ((id, name) in TUNES) FilterChip(p.tune == id, { App.prefs.update { it.copy(tune = id) }; hush(); player = tunePlayer(c, id)?.also { it.start() } }, { Text(name) }, leadingIcon = { Icon(Icons.Rounded.MusicNote, null, Modifier.size(18.dp)) })
-                if (player != null) TextButton(::hush) { Text("रोको") }
+                for ((id, name) in TUNES) FilterChip(p.tune == id, { App.prefs.update { it.copy(tune = id) }; hush(); player = tunePlayer(c, id)?.also { it.start() } }, { Text(tr(name)) }, leadingIcon = { Icon(Icons.Rounded.MusicNote, null, Modifier.size(18.dp)) })
+                if (player != null) TextButton(::hush) { Text(tr(R.string.stop)) }
             }
-            Toggle("आवाज़ तेज़ रखो", "अलार्म की आवाज़ कम हो तो बजते समय बढ़ा दे", p.forceLoud) { v -> App.prefs.update { it.copy(forceLoud = v) } }
-            Toggle("कंपन", null, p.vibrate) { v -> App.prefs.update { it.copy(vibrate = v) } }
-            Toggle("AI आवाज़", "ऐप की अपनी ऑफ़लाइन आवाज़। बंद करने पर फ़ोन की आवाज़ बोलेगी।", p.aiVoice) { v -> App.prefs.update { it.copy(aiVoice = v) } }
-            TextButton({ characterOf(p.character).let { App.voice.play(Lines.hello(it), it) } }) { Icon(Icons.AutoMirrored.Rounded.VolumeUp, null); Spacer(Modifier.width(8.dp)); Text("आवाज़ सुनो") }
+            Toggle(tr(R.string.loud), tr(R.string.loud_sub), p.forceLoud) { v -> App.prefs.update { it.copy(forceLoud = v) } }
+            Toggle(tr(R.string.vibrate), null, p.vibrate) { v -> App.prefs.update { it.copy(vibrate = v) } }
+            Toggle(tr(R.string.ai_voice), tr(R.string.ai_voice_sub), p.aiVoice) { v -> App.prefs.update { it.copy(aiVoice = v) } }
+            TextButton({ characterOf(p.character).let { App.voice.play(Lines.hello(it, Lang.hindi), it) } }) { Icon(Icons.AutoMirrored.Rounded.VolumeUp, null); Spacer(Modifier.width(8.dp)); Text(tr(R.string.hear_voice)) }
         }
-        Section("AI से शेड्यूल") {
-            Text("रोज़मर्रा की बातें ऐप खुद समझता है, बिना इंटरनेट के।", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Section(tr(R.string.ai_plan)) {
+            Text(tr(R.string.ai_plan_sub), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             when (Nano.state) {
-                Nano.State.READY -> Toggle("Gemini Nano", "फ़ोन के अंदर चलने वाला Gemini, मुश्किल बातों के लिए", p.nano) { v -> App.prefs.update { it.copy(nano = v) } }
+                Nano.State.READY -> Toggle("Gemini Nano", tr(R.string.nano_sub), p.nano) { v -> App.prefs.update { it.copy(nano = v) } }
                 Nano.State.DOWNLOADABLE -> Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("इस फ़ोन में Gemini Nano चल सकता है।", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                    Button({ scope.launch { Nano.download(); if (Nano.state == Nano.State.READY) App.prefs.update { it.copy(nano = true) } } }) { Text("डाउनलोड") }
+                    Text(tr(R.string.nano_can), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    Button({ scope.launch { Nano.download(); if (Nano.state == Nano.State.READY) App.prefs.update { it.copy(nano = true) } } }) { Text(tr(R.string.download)) }
                 }
                 Nano.State.DOWNLOADING -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
-                else -> Text("Gemini Nano इस फ़ोन में नहीं है। बड़े प्लान के लिए 'बोलकर' में Gemini ऐप वाला बटन इस्तेमाल कीजिए।", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                else -> Text(tr(R.string.nano_no), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
             }
         }
-        Section("जाँच कर लीजिए") {
-            Text("एक मिनट के अंदर असली रिमाइंडर बजेगा। फ़ोन लॉक करके देखिए।", style = MaterialTheme.typography.bodyMedium)
+        Section(tr(R.string.test)) {
+            Text(tr(R.string.test_sub), style = MaterialTheme.typography.bodyMedium)
             Button({
                 val t = LocalDateTime.now().plusMinutes(1)
-                App.engine.save(Reminder(title = "जाँच करना", times = listOf(t.hour * 60 + t.minute), startDate = t.toLocalDate(), character = p.character)); testing = true
-            }, Modifier.padding(top = 8.dp), enabled = !testing) { Text(if (testing) "लग गया, इंतज़ार कीजिए" else "जाँच वाला रिमाइंडर लगाओ") }
-            TextButton({ openSetting(c, Settings.ACTION_APPLICATION_DETAILS_SETTINGS) }) { Text("फ़ोन में ऐप की सेटिंग खोलो") }
+                App.engine.save(Reminder(title = tr(R.string.test_title), times = listOf(t.hour * 60 + t.minute), startDate = t.toLocalDate(), character = p.character)); testing = true
+            }, Modifier.padding(top = 8.dp), enabled = !testing) { Text(if (testing) tr(R.string.test_wait) else tr(R.string.test_set)) }
+            TextButton({ openSetting(c, Settings.ACTION_APPLICATION_DETAILS_SETTINGS) }) { Text(tr(R.string.open_settings)) }
         }
     }
 }
@@ -93,14 +96,27 @@ fun Welcome() {
     val p by App.prefs.state.collectAsStateWithLifecycle(); val who = characterOf(p.character)
     val mouth by App.voice.mouth.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(who.top), Color(who.bottom)))).safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("अब कुछ नहीं भूलेंगे", Modifier.padding(top = 20.dp), style = MaterialTheme.typography.displaySmall, color = Color.White)
-        Text("अपना साथी चुनिए, वही बोलकर याद दिलाएगा", style = MaterialTheme.typography.titleMedium, color = Color.White, textAlign = TextAlign.Center)
+        LanguagePicker(p.language, onColour = true)
+        Text(tr(R.string.welcome), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.displaySmall, color = Color.White)
+        Text(tr(R.string.welcome_sub), style = MaterialTheme.typography.titleMedium, color = Color.White, textAlign = TextAlign.Center)
         Character(who, Modifier.weight(1f).fillMaxWidth().padding(top = 10.dp), mouth = mouth, waving = true)
         Surface(Modifier.fillMaxWidth().padding(12.dp), shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                CharacterPicker(p.character) { id -> App.prefs.update { it.copy(character = id) }; characterOf(id).let { App.voice.play(Lines.hello(it), it) } }
-                Button({ App.voice.stop(); App.prefs.update { it.copy(onboarded = true) } }, Modifier.fillMaxWidth().height(58.dp)) { Text("शुरू करें", style = MaterialTheme.typography.titleLarge) }
+                CharacterPicker(p.character) { id -> App.prefs.update { it.copy(character = id) }; characterOf(id).let { App.voice.play(Lines.hello(it, Lang.hindi), it) } }
+                Button({ App.voice.stop(); App.prefs.update { it.copy(onboarded = true) } }, Modifier.fillMaxWidth().height(58.dp)) { Text(tr(R.string.start), style = MaterialTheme.typography.titleLarge) }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LanguagePicker(current: String, onColour: Boolean = false) {
+    val activity = LocalActivity.current
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((code, name) in listOf("system" to tr(R.string.lang_system), "en" to "English", "hi" to "हिंदी")) FilterChip(
+            current == code, { if (current != code) { Lang.choose(code); activity?.recreate() } }, { Text(name) },
+            colors = if (onColour) FilterChipDefaults.filterChipColors(labelColor = Color.White) else FilterChipDefaults.filterChipColors(),
+        )
     }
 }

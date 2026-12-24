@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riya.reminder.*
+import com.riya.reminder.R
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
@@ -51,7 +52,7 @@ fun AlarmScreen(asked: Long, onClose: () -> Unit) {
     val happy = cheering != null
     val due = pending.firstOrNull { it.reminderId == r.id }?.dueAt
     val minutes = remember(due, r.id) { due?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()) }?.let { it.hour * 60 + it.minute } }
-    val said = remember(r.id) { mutableStateOf("${Lines.oblique(r.title)} का समय हो गया है।") }
+    val said = remember(r.id) { mutableStateOf(Lines.reminder(r, false, App.prefs.now.userName)) }
     line?.let { said.value = it }
 
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(who.top), Color(who.bottom))))) {
@@ -59,10 +60,10 @@ fun AlarmScreen(asked: Long, onClose: () -> Unit) {
         if (happy) Confetti(Modifier.fillMaxSize())
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(10.dp))
-            Text(minutes?.let { timeText(it) } ?: "शाबाश", style = MaterialTheme.typography.titleLarge, color = Color.White)
+            Text(minutes?.let { timeText(it) } ?: tr(R.string.well_done), style = MaterialTheme.typography.titleLarge, color = Color.White)
             Text(r.title, style = MaterialTheme.typography.displaySmall, color = Color.White, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(10.dp))
-            AnimatedContent(if (happy) Lines.thanks(r.character) else said.value, label = "bubble") { t ->
+            AnimatedContent(if (happy) Lines.thanks(r) else said.value, label = "bubble") { t ->
                 Text(t, Modifier.background(Color.White, RoundedCornerShape(22.dp, 22.dp, 22.dp, 6.dp)).heightIn(max = 130.dp).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp),
                     style = MaterialTheme.typography.titleMedium, color = Color(0xFF1B2136), textAlign = TextAlign.Center)
             }
@@ -72,19 +73,19 @@ fun AlarmScreen(asked: Long, onClose: () -> Unit) {
                     Button(
                         onClick = {
                             cheering = r; App.engine.done(r.id)
-                            if (App.engine.ringing.value.isEmpty()) App.voice.play(Lines.thanks(r.character), who)
+                            if (App.engine.ringing.value.isEmpty()) App.voice.play(Lines.thanks(r), who)
                         },
                         enabled = !happy, modifier = Modifier.fillMaxWidth().height(66.dp),
                         colors = ButtonDefaults.buttonColors(Color(0xFF1B7F5C), Color.White, Color(0xFF1B7F5C), Color.White),
-                    ) { Icon(Icons.Rounded.Check, null, Modifier.size(30.dp)); Spacer(Modifier.width(8.dp)); Text("हो गया", style = MaterialTheme.typography.headlineSmall) }
+                    ) { Icon(Icons.Rounded.Check, null, Modifier.size(30.dp)); Spacer(Modifier.width(8.dp)); Text(tr(R.string.done), style = MaterialTheme.typography.headlineSmall) }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (m in listOf(5, 15, 30)) FilledTonalButton(
                             onClick = { App.engine.snooze(r.id, m); Notes.showWaiting(context, r.id); if (App.engine.ringing.value.isEmpty()) onClose() },
                             enabled = !happy, modifier = Modifier.weight(1f).height(52.dp), contentPadding = PaddingValues(4.dp),
                             colors = ButtonDefaults.filledTonalButtonColors(Color(0xFFE5EAF4), Color(0xFF1B2136)),
-                        ) { Icon(Icons.Rounded.Snooze, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("$m मिनट", style = MaterialTheme.typography.labelLarge, maxLines = 1) }
+                        ) { Icon(Icons.Rounded.Snooze, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(tr(R.string.n_min, m), style = MaterialTheme.typography.labelLarge, maxLines = 1) }
                     }
-                    TextButton(onClick = { App.engine.skip(r.id) }, enabled = !happy) { Text("इस बार छोड़ दो", color = Color(0xFF535C76)) }
+                    TextButton(onClick = { App.engine.skip(r.id) }, enabled = !happy) { Text(tr(R.string.skip_once), color = Color(0xFF535C76)) }
                 }
             }
             Spacer(Modifier.height(12.dp))

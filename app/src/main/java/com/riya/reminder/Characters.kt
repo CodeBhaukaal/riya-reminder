@@ -1,20 +1,24 @@
 package com.riya.reminder
 
-/** Who speaks. [voice] is a folder in assets/tts. Pitch and pace shape one model into different people. */
+/** Who speaks. Voices live in assets/tts. Pitch and pace shape one model into different people. */
 data class Persona(
-    val id: String, val name: String, val about: String,
-    val voice: String, val pitch: Float, val pace: Float,
+    val id: String, private val nameRes: Int, private val aboutRes: Int,
+    /** Hindi voice folder, and the speaker number in the English voice. */
+    val voice: String, val englishSpeaker: Int, val pitch: Float, val pace: Float,
     val female: Boolean,
     /** Backdrop colours, top to bottom. */
     val top: Long, val bottom: Long,
-)
+) {
+    val name get() = tr(nameRes)
+    val about get() = tr(aboutRes)
+}
 
 val CHARACTERS = listOf(
-    Persona("riya", "रिया", "हँसमुख दोस्त", "priya", 1.0f, 1.0f, true, 0xFF3D4DB3, 0xFFF08A6B),
-    Persona("arjun", "अर्जुन", "जोशीला साथी", "rohan", 1.06f, 1.04f, false, 0xFF0E6E78, 0xFF8FD3A5),
-    Persona("dadi", "दादी माँ", "प्यार से समझाएँ", "priya", 0.86f, 0.88f, true, 0xFF8A2F5E, 0xFFF5B65C),
-    Persona("doctor", "डॉक्टर साहब", "सेहत के पक्के", "rohan", 0.92f, 0.95f, false, 0xFF1F5FA8, 0xFF9ADBE8),
-    Persona("mithu", "मिट्ठू", "शरारती तोता", "priya", 1.42f, 1.08f, false, 0xFF2C7A4B, 0xFFFFD166),
+    Persona("riya", R.string.who_riya, R.string.about_riya, "priya", 87, 1.0f, 1.0f, true, 0xFF3D4DB3, 0xFFF08A6B),
+    Persona("arjun", R.string.who_arjun, R.string.about_arjun, "rohan", 92, 1.06f, 1.04f, false, 0xFF0E6E78, 0xFF8FD3A5),
+    Persona("dadi", R.string.who_dadi, R.string.about_dadi, "priya", 87, 0.86f, 0.88f, true, 0xFF8A2F5E, 0xFFF5B65C),
+    Persona("doctor", R.string.who_doctor, R.string.about_doctor, "rohan", 26, 0.92f, 0.95f, false, 0xFF1F5FA8, 0xFF9ADBE8),
+    Persona("mithu", R.string.who_mithu, R.string.about_mithu, "priya", 87, 1.42f, 1.08f, false, 0xFF2C7A4B, 0xFFFFD166),
 )
 
 fun characterOf(id: String) = CHARACTERS.firstOrNull { it.id == id } ?: CHARACTERS[0]
@@ -30,7 +34,42 @@ object Lines {
         }
     }
 
-    fun reminder(r: Reminder, nag: Boolean, userName: String): String {
+    /** Hindi tasks are spoken in Hindi even in an English app, because an English voice cannot read them. */
+    fun reminder(r: Reminder, nag: Boolean, userName: String): String =
+        if (Speech.isHindi(r.customLine.ifBlank { r.title }) || (r.customLine.isBlank() && Lang.hindi)) hindi(r, nag, userName) else english(r, nag, userName)
+
+    fun english(r: Reminder, nag: Boolean, userName: String): String {
+        val name = if (userName.isBlank() || Speech.hasDevanagari(userName)) "" else ", ${userName.trim()}"
+        if (r.customLine.isNotBlank()) return if (nag) "Reminding you again$name. ${r.customLine}" else r.customLine
+        val what = r.title.trim().trimEnd('.')
+        val c = r.character
+        if (nag) return when (c) {
+            "dadi" -> "My dear$name, still not done? It is time for this: $what. Come, do it now."
+            "doctor" -> "Please pay attention$name. This is still pending: $what. Kindly do it now."
+            "mithu" -> "Mithu is back! $what! $what! Hurry up$name!"
+            "arjun" -> "Hey$name, this is still left: $what. Let's finish it now!"
+            else -> "Hello$name, I am reminding you again. $what."
+        }
+        val start = when (c) {
+            "dadi" -> "My dear$name, listen. It is time. $what."
+            "doctor" -> "Hello$name. It is time. $what."
+            "mithu" -> "Mithu says, it is time$name! $what!"
+            "arjun" -> "Come on$name! It is time. $what."
+            else -> "Hello$name! It is time. $what."
+        }
+        val end = when (r.category) {
+            Category.MEDICINE -> "Your health comes first, so please do it now."
+            Category.WATER -> "One glass of water, and you will feel fresh."
+            Category.EXERCISE -> "A little effort, and energy for the whole day."
+            Category.SLEEP -> "Rest well. Tomorrow is a new day."
+            Category.BILL -> "Better to finish it today."
+            Category.STUDY -> "Start now, with full focus."
+            else -> "Tell me when it is done."
+        }
+        return "$start $end"
+    }
+
+    private fun hindi(r: Reminder, nag: Boolean, userName: String): String {
         val name = if (userName.isBlank()) "" else " ${userName.trim()} जी"
         if (r.customLine.isNotBlank()) return if (nag) "फिर से याद दिला रही हूँ$name. ${r.customLine}".asSpokenBy(r.character) else r.customLine
         val what = oblique(Translit.toDevanagari(r.title))
@@ -63,7 +102,15 @@ object Lines {
 
     private fun String.asSpokenBy(c: String) = if (characterOf(c).female) this else replace("रही हूँ", "रहा हूँ")
 
-    fun thanks(c: String) = when (c) {
+    fun thanks(r: Reminder) = thanks(r.character, Speech.isHindi(r.title) || Lang.hindi)
+
+    private fun thanks(c: String, hindi: Boolean) = if (!hindi) when (c) {
+        "dadi" -> "Well done, my dear! Stay happy."
+        "doctor" -> "Very good. Keep taking care of yourself."
+        "mithu" -> "Wow, wow! Mithu is happy!"
+        "arjun" -> "Great! One more thing done."
+        else -> "Wonderful! All done."
+    } else when (c) {
         "dadi" -> "शाबाश बेटा! खुश रहो।"
         "doctor" -> "बहुत अच्छे। ऐसे ही ध्यान रखिए।"
         "mithu" -> "वाह वाह! मिट्ठू खुश हुआ!"
@@ -71,13 +118,34 @@ object Lines {
         else -> "बहुत बढ़िया! हो गया।"
     }
 
-    fun hello(p: Persona) = when (p.id) {
+    fun hello(p: Persona, hindi: Boolean) = if (!hindi) when (p.id) {
+        "dadi" -> "Hello dear, I am Dadi Maa. I will remind you of everything on time."
+        "doctor" -> "Hello, I am Doctor Sahab. I will look after your medicines."
+        "mithu" -> "Mithu, Mithu! I will not let you forget!"
+        "arjun" -> "I am Arjun. Come on, let's make today a great day!"
+        else -> "Hello! I am Riya. I will remind you of everything on time."
+    } else when (p.id) {
         "dadi" -> "बेटा, मैं दादी माँ। समय पर सब याद दिलाऊँगी।"
         "doctor" -> "नमस्ते, मैं डॉक्टर साहब। आपकी दवा का ध्यान मैं रखूँगा।"
         "mithu" -> "मिट्ठू मिट्ठू! मैं भूलने नहीं दूँगा!"
         "arjun" -> "मैं अर्जुन हूँ। चलिए, आज का दिन बढ़िया बनाते हैं!"
         else -> "नमस्ते! मैं रिया हूँ। आपको हर बात समय पर याद दिलाऊँगी।"
     }
+}
+
+/** Decides which voice can read a text. */
+object Speech {
+    private val HINGLISH = ("dawa dava dawai davai dawaai goli khana khane lena lene leni pani paani peena pina ki ka ke ko hai aur subah shaam sham raat roz kal aaj karna karni karne " +
+        "jana jaana doodh dudh bijli bharna yog padhai padhna sona uthna nashta bhai didi ghar dena lana bhejna milna kharidna khareedna").split(" ").toSet()
+
+    fun hasDevanagari(s: String) = s.any { it in '\u0900'..'\u097F' }
+
+    fun isHindi(s: String) = hasDevanagari(s) || Regex("[A-Za-z]+").findAll(s).any { it.value.lowercase() in HINGLISH }
+
+    /** "8:30" as a person says it. In an English reply, a Hindi task name is left out rather than misread. */
+    fun reply(s: String): String =
+        if (Lang.hindi) s.replace(Regex("(\\d{1,2}):00"), "$1 बजे").replace(Regex("(\\d{1,2}):(\\d\\d)"), "$1 बजकर $2 मिनट")
+        else s.replace(":00 ", " ").filterNot { it in '\u0900'..'\u097F' }
 }
 
 /** Hinglish ("BP ki dawa") to Devanagari, because the voice models only pronounce Hindi script well. */

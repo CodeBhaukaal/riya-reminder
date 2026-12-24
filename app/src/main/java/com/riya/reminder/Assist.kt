@@ -50,7 +50,7 @@ object Nano {
     }
 
     suspend fun plan(request: String, character: String): List<Reminder> = try {
-        val r = model.generateContent(generateContentRequest(TextPart(PlanFormat.prompt(request))) { temperature = .1f; topK = 5; maxOutputTokens = 256 })
+        val r = model.generateContent(generateContentRequest(TextPart(PlanFormat.prompt(request, hindi = Lang.hindi))) { temperature = .1f; topK = 5; maxOutputTokens = 256 })
         PlanFormat.parse(r.candidates.firstOrNull()?.text.orEmpty(), LocalDateTime.now(), character)
     } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
 }
@@ -61,7 +61,7 @@ object GeminiApp {
 
     /** Returns false when the app is missing: the prompt is on the clipboard and the website opens. */
     fun ask(c: Context, request: String): Boolean {
-        val prompt = PlanFormat.prompt(request)
+        val prompt = PlanFormat.prompt(request, hindi = Lang.hindi)
         try {
             c.startActivity(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, prompt).setPackage(PACKAGE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             return true
@@ -74,7 +74,7 @@ object GeminiApp {
     fun pasted(c: Context): String = c.getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(c)?.toString().orEmpty()
 }
 
-/** Voice typing in Hindi. Uses the phone's offline recogniser when it has one. */
+/** Voice typing in the app language. Uses the phone's offline recogniser when it has one. */
 class Ear(private val context: Context, private val onText: (String) -> Unit, private val onProblem: (String) -> Unit) {
     var listening by mutableStateOf(false); private set
     var partial by mutableStateOf(""); private set
@@ -84,22 +84,22 @@ class Ear(private val context: Context, private val onText: (String) -> Unit, pr
     fun start(preferOnDevice: Boolean = true) {
         stop()
         val onDevice = preferOnDevice && Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
-        if (!onDevice && !SpeechRecognizer.isRecognitionAvailable(context)) return onProblem("इस फ़ोन में आवाज़ पहचानने की सुविधा नहीं मिली। नीचे लिखकर बता दीजिए।")
+        if (!onDevice && !SpeechRecognizer.isRecognitionAvailable(context)) return onProblem(tr(R.string.ear_none))
         val r = if (onDevice && Build.VERSION.SDK_INT >= 31) SpeechRecognizer.createOnDeviceSpeechRecognizer(context) else SpeechRecognizer.createSpeechRecognizer(context)
         recognizer = r
         r.setRecognitionListener(object : RecognitionListener {
-            override fun onResults(b: Bundle) { val t = b.best(); stop(); if (t.isNotBlank()) onText(t) else onProblem("कुछ सुनाई नहीं दिया। फिर से बोलिए।") }
+            override fun onResults(b: Bundle) { val t = b.best(); stop(); if (t.isNotBlank()) onText(t) else onProblem(tr(R.string.ear_silent)) }
             override fun onPartialResults(b: Bundle) { partial = b.best() }
             override fun onRmsChanged(db: Float) { level = ((db + 2) / 12).coerceIn(0f, 1f) }
             override fun onError(code: Int) {
                 stop()
-                // The offline recogniser may lack the Hindi pack; the normal one is the fallback.
+                // The offline recogniser may lack the language pack; the normal one is the fallback.
                 if (onDevice && code !in setOf(SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) return start(false)
                 onProblem(when (code) {
-                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "कुछ सुनाई नहीं दिया। फिर से बोलिए।"
-                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "माइक की अनुमति चाहिए।"
-                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "इंटरनेट नहीं है और ऑफ़लाइन हिंदी पैक भी नहीं मिला। नीचे लिखकर बता दीजिए।"
-                    else -> "अभी सुन नहीं पाई। फिर से कोशिश कीजिए या लिखकर बता दीजिए।"
+                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> tr(R.string.ear_silent)
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> tr(R.string.ear_perm)
+                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> tr(R.string.ear_net)
+                    else -> tr(R.string.ear_fail)
                 })
             }
             override fun onReadyForSpeech(b: Bundle?) = Unit
@@ -111,7 +111,7 @@ class Ear(private val context: Context, private val onText: (String) -> Unit, pr
         listening = true
         r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN").putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, onDevice)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (Lang.hindi) "hi-IN" else "en-IN").putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, onDevice)
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true))
     }
 
@@ -141,10 +141,10 @@ class Chat(private val context: Context) {
         if (Regex("(कौन|क्या|kaun|kya|what|show|दिखा|dikha)").containsMatchIn(n) && Regex("(आज|aaj|today|reminder|रिमाइंडर)").containsMatchIn(n) && Understand.parse(text).reminders.isEmpty()) return today()
 
         val said = if (Regex("\\d{1,2}").matches(n) && unfinished != null) "$text बजे" else text
-        var u = Understand.parse(said, character = who.id)
+        var u = Understand.parse(said, character = who.id, hindi = Lang.hindi)
         val before = unfinished
         var full = said
-        if (u.reminders.isEmpty() && before != null) { full = "$before $said"; u = Understand.parse(full, character = who.id) }
+        if (u.reminders.isEmpty() && before != null) { full = "$before $said"; u = Understand.parse(full, character = who.id, hindi = Lang.hindi) }
         if (u.reminders.isNotEmpty()) { unfinished = null; return create(u.reminders) }
 
         if (App.prefs.now.nano && Nano.state == Nano.State.READY && full.split(" ").size >= 3) {
@@ -159,26 +159,26 @@ class Chat(private val context: Context) {
     private fun ask(missing: Missing?, full: String) {
         val plan = Regex("(प्लान|plan|routine|रूटीन|schedule|शेड्यूल|दिनचर्या)").containsMatchIn(normalizeHindi(full))
         when {
-            plan -> { unfinished = null; say(Msg.Bot("यह प्लान थोड़ा बड़ा है। इसे अपने फ़ोन के Gemini से बनवा लेते हैं?", offerGemini = full)) }
-            missing == Missing.TIME -> { unfinished = full; say(Msg.Bot("ठीक है, कितने बजे याद दिलाऊँ?")) }
-            missing == Missing.TITLE -> { unfinished = full; say(Msg.Bot("किस बात की याद दिलाऊँ?")) }
-            else -> { unfinished = null; say(Msg.Bot("समझ नहीं आया। ऐसे कहिए: रोज़ सुबह 8 बजे दवा खाना।")) }
+            plan -> { unfinished = null; say(Msg.Bot(tr(R.string.ask_plan), offerGemini = full)) }
+            missing == Missing.TIME -> { unfinished = full; say(Msg.Bot(tr(R.string.ask_time))) }
+            missing == Missing.TITLE -> { unfinished = full; say(Msg.Bot(tr(R.string.ask_title))) }
+            else -> { unfinished = null; say(Msg.Bot(tr(R.string.ask_again))) }
         }
     }
 
     private fun create(list: List<Reminder>) {
         val saved = list.map { App.engine.save(it).also(App.voice::prepare) }
         val first = saved.first()
-        val spoken = if (saved.size == 1) "हो गया! ${first.repeatText()} ${first.times.take(3).joinToString(", ") { timeText(it) }}${if (first.times.size > 3) " और आगे भी" else ""}, ${first.title}।"
-        else "हो गया! ${saved.size} रिमाइंडर लगा दिए।"
-        say(Msg.Bot(spoken, created = saved.map { it.id }))
+        val when_ = first.times.take(3).joinToString(", ") { timeText(it) } + if (first.times.size > 3) tr(R.string.and_more, first.times.size - 3) else ""
+        val text = if (saved.size == 1) tr(R.string.set_one, first.repeatText(), when_, first.title) else tr(R.string.set_many, saved.size)
+        say(Msg.Bot(text, created = saved.map { it.id }))
     }
 
     /** Text shared from another app is not the user's own command, so it is shown first and set only on a tap. */
     fun propose(text: String) {
         val r = Understand.parse(text, character = who.id).reminders
-        if (r.isEmpty()) say(Msg.Bot("इस टेक्स्ट में समय और काम नहीं मिला। Gemini का पूरा जवाब कॉपी करके फिर चिपकाइए।"))
-        else say(Msg.Bot("${r.size} रिमाइंडर मिले। देखकर लगा दीजिए।", proposal = r))
+        if (r.isEmpty()) say(Msg.Bot(tr(R.string.paste_bad)))
+        else say(Msg.Bot(tr(R.string.found_n, r.size), proposal = r))
     }
 
     fun accept(m: Msg.Bot) { messages.remove(m); create(m.proposal) }
@@ -187,14 +187,14 @@ class Chat(private val context: Context) {
 
     fun gemini(request: String) {
         val opened = GeminiApp.ask(context, request)
-        messages += Msg.Bot(if (opened) "Gemini में जवाब आए तो उसे कॉपी कीजिए, या शेयर करके 'रिमाइंडर लगाओ' चुनिए। फिर यहाँ 'Gemini का जवाब चिपकाओ' दबाइए।"
-        else "Gemini ऐप नहीं मिला, इसलिए वेबसाइट खोली है। सवाल कॉपी हो चुका है, वहाँ चिपकाइए और जवाब कॉपी करके यहाँ ले आइए।")
+        messages += Msg.Bot(if (opened) tr(R.string.gemini_opened)
+        else tr(R.string.gemini_web))
     }
 
     private fun today() {
         val items = todayItems(App.store.reminders.value, App.store.pending.value, App.store.logs.value).filter { it.state == ItemState.UPCOMING || it.state == ItemState.WAITING }
-        say(Msg.Bot(if (items.isEmpty()) "आज अब कुछ बाकी नहीं है।" else "आज ${items.size} काम बाकी हैं: " + items.take(5).joinToString(", ") { "${timeText(it.minutes)} ${it.reminder.title}" } + "।"))
+        say(Msg.Bot(if (items.isEmpty()) tr(R.string.nothing_left) else tr(R.string.left_today, items.size, items.take(5).joinToString(", ") { "${timeText(it.minutes)} ${it.reminder.title}" })))
     }
 
-    private fun say(m: Msg.Bot) { messages += m; App.voice.play(m.text, who) }
+    private fun say(m: Msg.Bot) { messages += m; App.voice.play(Speech.reply(m.text), who) }
 }

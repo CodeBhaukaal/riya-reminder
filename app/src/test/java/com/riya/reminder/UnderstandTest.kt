@@ -105,4 +105,36 @@ class UnderstandTest {
         assertEquals("बी पी की दवा", Translit.toDevanagari("BP ki dawa"))
         assertTrue(Translit.toDevanagari("Ramesh ko gift dena").none { it in 'a'..'z' })
     }
+
+    /** Every example shown in the English app must work. */
+    @Test fun english() {
+        check("Take medicine every day at 8 am", "Take medicine", listOf(hm(8)), Repeat.DAILY)
+        check("Turn off the gas in 10 minutes", "Turn off the gas", listOf(hm(10, 10)), Repeat.ONCE)
+        check("Drink water every 2 hours", "Drink water", listOf(8, 10, 12, 14, 16, 18, 20, 22).map { hm(it) }, Repeat.DAILY)
+        check("Gym on Monday and Wednesday at 6 pm", "Gym", listOf(hm(18)), Repeat.WEEKLY, days = setOf(1, 3))
+        check("Remind me to call mom tomorrow at 5 pm", "Call mom", listOf(hm(17)), Repeat.ONCE, today.plusDays(1))
+        check("pay rent every month on 5 january at 10 am", "Pay rent", listOf(hm(10)), Repeat.MONTHLY, LocalDate.of(2027, 1, 5))
+        check("meeting every monday at 10:30 am", "Meeting", listOf(hm(10, 30)), Repeat.WEEKLY, days = setOf(1))
+        check("take vitamins every 3 days at 9 pm", "Take vitamins", listOf(hm(21)), Repeat.EVERY_N, n = 3)
+        val plan = Understand.parse("Make a daily routine", now, hindi = false).reminders
+        assertEquals(7, plan.size); assertTrue(plan.none { Speech.hasDevanagari(it.title) })
+        assertEquals("Drink water", Understand.parse("make a water plan", now, hindi = false).reminders[0].title)
+    }
+
+    @Test fun picksTheVoiceThatCanReadTheText() {
+        assertTrue(Speech.isHindi("दवा खाना")); assertTrue(Speech.isHindi("BP ki dawa"))
+        assertTrue(!Speech.isHindi("Take medicine")); assertTrue(!Speech.isHindi("Call Amit to the office"))
+        val r = Reminder(title = "Take medicine", category = Category.MEDICINE, times = listOf(0), startDate = today)
+        for (c in CHARACTERS) for (nag in listOf(false, true)) assertTrue(!Speech.isHindi(Lines.english(r.copy(character = c.id), nag, "Asha")))
+    }
+
+    /** Both languages must have the same strings with the same placeholders. */
+    @Test fun translationsMatch() {
+        fun load(dir: String) = Regex("<string name=\"(\\w+)\">(.*?)</string>").findAll(java.io.File("src/main/res/$dir/strings.xml").readText()).associate { it.groupValues[1] to it.groupValues[2] }
+        val en = load("values"); val hi = load("values-hi")
+        assertEquals(en.keys, hi.keys)
+        fun holes(s: String) = Regex("%\\d\\$[ds]").findAll(s).map { it.value }.toSet()
+        for ((k, v) in en) assertEquals(k, holes(v), holes(hi.getValue(k)))
+        assertTrue(en.values.none(Speech::hasDevanagari))
+    }
 }

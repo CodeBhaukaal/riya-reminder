@@ -1,5 +1,6 @@
 package com.riya.reminder
 
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -17,6 +18,8 @@ import com.riya.reminder.ui.RiyaTheme
 /** The full-screen character, also over the lock screen. */
 class AlarmActivity : ComponentActivity() {
     private var asked by mutableLongStateOf(0L)
+
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(Lang.wrap(base))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

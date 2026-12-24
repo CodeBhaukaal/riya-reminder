@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,17 +42,18 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riya.reminder.*
+import com.riya.reminder.R
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalDateTime
 
-private enum class Tab(val label: String) { TODAY("आज"), ALL("सभी"), TALK("बोलकर"), SETTINGS("सेटिंग") }
+private enum class Tab(val label: Int) { TODAY(R.string.today), ALL(R.string.tab_all), TALK(R.string.tab_talk), SETTINGS(R.string.settings) }
 
 @Composable
 fun MainScreen(shared: String?, onSharedTaken: () -> Unit) {
     val context = LocalContext.current
     val prefs by App.prefs.state.collectAsStateWithLifecycle()
-    var tab by remember { mutableStateOf(Tab.TODAY) }
+    var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
     var editing by remember { mutableStateOf<Reminder?>(null) }
     val chat = remember { Chat(context.applicationContext) }
 
@@ -70,7 +72,7 @@ fun MainScreen(shared: String?, onSharedTaken: () -> Unit) {
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                 for (t in Tab.entries) NavigationBarItem(
-                    selected = tab == t, onClick = { tab = t }, label = { Text(t.label) },
+                    selected = tab == t, onClick = { tab = t }, label = { Text(tr(t.label)) },
                     icon = { Icon(when (t) { Tab.TODAY -> Icons.Rounded.Today; Tab.ALL -> Icons.AutoMirrored.Rounded.List; Tab.TALK -> Icons.Rounded.Mic; Tab.SETTINGS -> Icons.Rounded.Settings }, null) },
                     colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer, selectedIconColor = MaterialTheme.colorScheme.primary, selectedTextColor = MaterialTheme.colorScheme.primary),
                 )
@@ -78,7 +80,7 @@ fun MainScreen(shared: String?, onSharedTaken: () -> Unit) {
         },
         floatingActionButton = {
             if (tab == Tab.TODAY || tab == Tab.ALL) ExtendedFloatingActionButton(onClick = new, containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
-                Icon(Icons.Rounded.Add, null); Spacer(Modifier.width(8.dp)); Text("नया रिमाइंडर", style = MaterialTheme.typography.labelLarge)
+                Icon(Icons.Rounded.Add, null); Spacer(Modifier.width(8.dp)); Text(tr(R.string.new_reminder), style = MaterialTheme.typography.labelLarge)
             }
         },
     ) { pad ->
@@ -117,36 +119,36 @@ private fun TodayScreen(prefs: Prefs, onTalk: () -> Unit, onEdit: (Reminder) -> 
                 Row(Modifier.statusBarsPadding().padding(start = 20.dp, top = 14.dp).height(232.dp), verticalAlignment = Alignment.Bottom) {
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         Text(longDate(now.toLocalDate()), style = MaterialTheme.typography.labelLarge, color = Color.White.copy(.9f))
-                        Text("नमस्ते" + if (prefs.userName.isBlank()) "!" else ", ${prefs.userName}!", style = MaterialTheme.typography.headlineMedium, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(if (prefs.userName.isBlank()) tr(R.string.hello) else tr(R.string.hello_name, prefs.userName), style = MaterialTheme.typography.headlineMedium, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.height(10.dp))
                         Text(
                             when {
-                                waiting.isNotEmpty() -> "${waiting[0].reminder.title} अभी बाकी है!"
-                                next != null -> "अगला काम ${timeText(next.minutes)} बजे: ${next.reminder.title}"
-                                items.isNotEmpty() -> "आज का सब पूरा हुआ। शाबाश!"
-                                else -> "बताइए, क्या याद दिलाना है?"
+                                waiting.isNotEmpty() -> tr(R.string.still_left, waiting[0].reminder.title)
+                                next != null -> tr(R.string.next_up, timeText(next.minutes), next.reminder.title)
+                                items.isNotEmpty() -> tr(R.string.all_done)
+                                else -> tr(R.string.what_to_remind)
                             },
                             Modifier.background(Color.White, RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
                             style = MaterialTheme.typography.titleSmall, color = Color(0xFF1B2136), maxLines = 4, overflow = TextOverflow.Ellipsis,
                         )
                     }
                     val mouth by App.voice.mouth.collectAsStateWithLifecycle()
-                    Character(who, Modifier.width(188.dp).fillMaxHeight().clickable(onClickLabel = "बोलो") { App.voice.play(Lines.hello(who), who) }, mouth = mouth, waving = waiting.isNotEmpty())
+                    Character(who, Modifier.width(188.dp).fillMaxHeight().clickable(onClickLabel = tr(R.string.speak)) { App.voice.play(Lines.hello(who, Lang.hindi), who) }, mouth = mouth, waving = waiting.isNotEmpty())
                 }
             }
         }
         item { SetupCard(Modifier.padding(horizontal = 16.dp).padding(top = 14.dp)) }
         if (items.isEmpty()) item {
             Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("आज कोई रिमाइंडर नहीं है", style = MaterialTheme.typography.titleLarge)
-                Text("बस बोलिए: \"रोज़ सुबह 8 बजे दवा खाना\"", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Button(onTalk, Modifier.height(52.dp)) { Icon(Icons.Rounded.Mic, null); Spacer(Modifier.width(8.dp)); Text("बोलकर लगाओ") }
+                Text(tr(R.string.none_today), style = MaterialTheme.typography.titleLarge)
+                Text(tr(R.string.just_say), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button(onTalk, Modifier.height(52.dp)) { Icon(Icons.Rounded.Mic, null); Spacer(Modifier.width(8.dp)); Text(tr(R.string.add_by_voice)) }
             }
         } else {
             item {
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("आज के काम", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    Text("${items.size} में से $done पूरे", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary)
+                    Text(tr(R.string.todays_tasks), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    Text(tr(R.string.n_done, done, items.size), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary)
                 }
             }
             items(items, key = { "${it.reminder.id}-${it.dueAt}" }) { TodayRow(it, onEdit) }
@@ -164,12 +166,12 @@ private fun TodayRow(i: TodayItem, onEdit: (Reminder) -> Unit) {
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(r.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     textDecoration = if (i.state == ItemState.DONE) TextDecoration.LineThrough else null, color = if (open) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(timeText(i.minutes) + when (i.state) { ItemState.WAITING -> ", जवाब बाकी है"; ItemState.DONE -> ", हो गया"; ItemState.SKIPPED -> ", छोड़ दिया"; ItemState.MISSED -> ", छूट गया"; else -> "" },
+                Text(timeText(i.minutes) + when (i.state) { ItemState.WAITING -> ", " + tr(R.string.st_waiting); ItemState.DONE -> ", " + tr(R.string.st_done); ItemState.SKIPPED -> ", " + tr(R.string.st_skipped); ItemState.MISSED -> ", " + tr(R.string.st_missed); else -> "" },
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (open) FilledIconButton(onClick = { if (waiting) App.engine.done(r.id) else App.engine.doneEarly(r.id, i.dueAt) }, Modifier.size(48.dp),
                 colors = IconButtonDefaults.filledIconButtonColors(if (waiting) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.tertiaryContainer, if (waiting) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onTertiaryContainer)) {
-                Icon(Icons.Rounded.Check, "हो गया")
+                Icon(Icons.Rounded.Check, tr(R.string.done))
             } else if (i.state == ItemState.DONE) Icon(Icons.Rounded.CheckCircle, null, Modifier.padding(10.dp).size(28.dp), tint = MaterialTheme.colorScheme.tertiary)
         }
     }
@@ -184,8 +186,8 @@ fun CategoryBadge(c: Category, active: Boolean = true) = Box(Modifier.size(48.dp
 private fun AllScreen(onEdit: (Reminder) -> Unit) {
     val reminders by App.store.reminders.collectAsStateWithLifecycle()
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(16.dp, 14.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { Text("सभी रिमाइंडर", Modifier.padding(start = 4.dp, bottom = 4.dp), style = MaterialTheme.typography.headlineMedium) }
-        if (reminders.isEmpty()) item { Text("अभी कोई रिमाइंडर नहीं है। नीचे से पहला जोड़िए।", Modifier.padding(4.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        item { Text(tr(R.string.all_reminders), Modifier.padding(start = 4.dp, bottom = 4.dp), style = MaterialTheme.typography.headlineMedium) }
+        if (reminders.isEmpty()) item { Text(tr(R.string.none_yet), Modifier.padding(4.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         items(reminders, key = { it.id }) { r -> ReminderCard(r, onEdit) }
     }
 }
@@ -200,8 +202,8 @@ fun ReminderCard(r: Reminder, onEdit: (Reminder) -> Unit) {
             CategoryBadge(r.category, r.enabled && !finished)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(r.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(r.times.take(3).joinToString(", ") { timeText(it) } + if (r.times.size > 3) " और ${r.times.size - 3}" else "", style = MaterialTheme.typography.bodyMedium)
-                Text(if (waiting) "जवाब बाकी है" else if (finished) "पूरा हो चुका" else "${r.repeatText()}, ${characterOf(r.character).name}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(r.times.take(3).joinToString(", ") { timeText(it) } + if (r.times.size > 3) tr(R.string.and_more, r.times.size - 3) else "", style = MaterialTheme.typography.bodyMedium)
+                Text(if (waiting) tr(R.string.waiting) else if (finished) tr(R.string.finished) else "${r.repeatText()}, ${characterOf(r.character).name}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (!finished) Switch(r.enabled, { App.engine.setEnabled(r, it) })
         }
@@ -242,17 +244,17 @@ fun SetupCard(modifier: Modifier = Modifier) {
         if (!ok) runCatching { c.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName)) }
     }
     val (title, why, act) = when {
-        !h.notifications -> Triple("सूचना की अनुमति दीजिए", "इसके बिना रिमाइंडर स्क्रीन पर नहीं दिखेगा।", { if (Build.VERSION.SDK_INT >= 33) askNotes.launch(Manifest.permission.POST_NOTIFICATIONS) else runCatching { c.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName)) }.let {} })
-        !h.exact && Build.VERSION.SDK_INT >= 31 -> Triple("ठीक समय पर बजने दीजिए", "इसके बिना रिमाइंडर देर से बज सकता है।", { openSetting(c, Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM) })
-        !h.fullScreen && Build.VERSION.SDK_INT >= 34 -> Triple("पूरी स्क्रीन पर आने दीजिए", "ताकि लॉक फ़ोन पर भी किरदार दिखे।", { openSetting(c, Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT) })
-        !h.battery -> Triple("बैटरी की रोक हटाइए", "कुछ फ़ोन बैटरी बचाने के लिए रिमाइंडर रोक देते हैं।", { openSetting(c, Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS) })
-        !h.overlay -> Triple("दूसरे ऐप के ऊपर आने दीजिए", "ताकि फ़ोन चलाते समय भी किरदार सामने आए।", { openSetting(c, Settings.ACTION_MANAGE_OVERLAY_PERMISSION) })
+        !h.notifications -> Triple(tr(R.string.perm_notes), tr(R.string.perm_notes_why), { if (Build.VERSION.SDK_INT >= 33) askNotes.launch(Manifest.permission.POST_NOTIFICATIONS) else runCatching { c.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName)) }.let {} })
+        !h.exact && Build.VERSION.SDK_INT >= 31 -> Triple(tr(R.string.perm_exact), tr(R.string.perm_exact_why), { openSetting(c, Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM) })
+        !h.fullScreen && Build.VERSION.SDK_INT >= 34 -> Triple(tr(R.string.perm_full), tr(R.string.perm_full_why), { openSetting(c, Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT) })
+        !h.battery -> Triple(tr(R.string.perm_battery), tr(R.string.perm_battery_why), { openSetting(c, Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS) })
+        !h.overlay -> Triple(tr(R.string.perm_overlay), tr(R.string.perm_overlay_why), { openSetting(c, Settings.ACTION_MANAGE_OVERLAY_PERMISSION) })
         else -> return
     }
     Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
         Row(Modifier.padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Text(title, style = MaterialTheme.typography.titleMedium); Text(why, style = MaterialTheme.typography.bodySmall) }
-            Button(act, colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.secondary, MaterialTheme.colorScheme.onSecondary)) { Text("चालू करो") }
+            Button(act, colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.secondary, MaterialTheme.colorScheme.onSecondary)) { Text(tr(R.string.turn_on)) }
         }
     }
 }

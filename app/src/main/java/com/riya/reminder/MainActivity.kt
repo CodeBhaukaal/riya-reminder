@@ -1,5 +1,6 @@
 package com.riya.reminder
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -13,6 +14,8 @@ import com.riya.reminder.ui.RiyaTheme
 
 class MainActivity : ComponentActivity() {
     private var shared by mutableStateOf<String?>(null)
+
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(Lang.wrap(base))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
